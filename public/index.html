@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Test Web Push (Firefox / Push API)</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>Test Web Push</h1>
+      <p class="subtitle">
+        Demonstration du fonctionnement de Web Push (autorisation, abonnement Push,
+        Service Worker en arriere-plan et interaction au clic).
+      </p>
+    </header>
+
+    <section class="card">
+      <h2>1. Etat du navigateur</h2>
+      <div class="status-grid">
+        <div class="status-item">
+          <span class="label">Support API</span>
+          <span id="support-status" class="badge">Verification...</span>
+        </div>
+        <div class="status-item">
+          <span class="label">Permission</span>
+          <span id="permission-status" class="badge">-</span>
+        </div>
+        <div class="status-item">
+          <span class="label">Service Worker</span>
+          <span id="sw-status" class="badge">-</span>
+        </div>
+        <div class="status-item">
+          <span class="label">Abonnement Push</span>
+          <span id="sub-status" class="badge">-</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Autorisation et abonnement</h2>
+      <p class="hint">
+        Le navigateur demande votre accord, puis cree un jeton d'abonnement chiffre
+        aupres du service Push (ex: <code>updates.push.services.mozilla.com</code> sur Firefox).
+      </p>
+      <div class="actions">
+        <button id="btn-subscribe" type="button">Autoriser et s'abonner</button>
+        <button id="btn-unsubscribe" type="button" class="secondary" disabled>Se desabonner</button>
+      </div>
+      <details id="subscription-details" class="details" hidden>
+        <summary>Voir l'objet PushSubscription (endpoint et cles)</summary>
+        <pre id="subscription-json"></pre>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>3. Envoyer une notification Push</h2>
+      <form id="push-form" class="form">
+        <label>
+          Titre
+          <input id="push-title" type="text" value="Test Web Push Firefox" required>
+        </label>
+        <label>
+          Message
+          <input id="push-body" type="text" value="Notification recue meme si l'onglet est ferme !" required>
+        </label>
+        <div class="actions">
+          <button id="btn-send-now" type="submit" disabled>Envoyer maintenant</button>
+          <button id="btn-send-delayed" type="button" class="secondary" disabled>
+            Envoyer dans 5s (test onglet ferme)
+          </button>
+        </div>
+      </form>
+      <p class="hint">
+        Astuce : cliquez sur <strong>Envoyer dans 5s</strong> puis fermez cet onglet.
+        Le Service Worker affichera la notification, et un clic dessus rouvrira la page.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>4. Journal des evenements</h2>
+      <pre id="event-log" class="log"></pre>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
