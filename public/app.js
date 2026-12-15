@@ -17,6 +17,9 @@ const eventLog = document.getElementById('event-log');
 
 let swRegistration = null;
 let currentSubscription = null;
+const hasAndroidBridge = Boolean(
+  window.AndroidWebPush && typeof window.AndroidWebPush.showNotification === 'function'
+);
 
 function log(message) {
   const time = new Date().toLocaleTimeString('fr-FR');
@@ -53,12 +56,12 @@ function updateUI() {
   }
 
   const hasSub = Boolean(currentSubscription);
-  setBadge(subBadge, hasSub ? 'Actif' : 'Aucun', hasSub ? 'ok' : 'warn');
+  setBadge(subBadge, hasSub ? 'Actif' : hasAndroidBridge ? 'Bridge APK' : 'Aucun', hasSub || hasAndroidBridge ? 'ok' : 'warn');
 
   btnSubscribe.disabled = !swRegistration || permission === 'denied' || hasSub;
   btnUnsubscribe.disabled = !hasSub;
-  btnSendNow.disabled = !hasSub;
-  btnSendDelayed.disabled = !hasSub;
+  btnSendNow.disabled = !hasSub && !hasAndroidBridge;
+  btnSendDelayed.disabled = !hasSub && !hasAndroidBridge;
 
   if (hasSub) {
     subDetails.hidden = false;
@@ -85,8 +88,15 @@ async function init() {
     'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
   if (!supported) {
-    setBadge(supportBadge, 'Incompatible', 'err');
-    log('Ce navigateur ne supporte pas ServiceWorker + PushManager + Notification.');
+    if (hasAndroidBridge) {
+      setBadge(supportBadge, 'APK Bridge', 'ok');
+      setBadge(swBadge, 'WebView (utiliser Browser pour Firefox)', 'warn');
+      log('Mode APK Android detecte : notifications locales via AndroidWebPush actives.');
+      log('Pour tester le vrai Service Worker + PushManager, cliquez sur "Browser" (Firefox).');
+    } else {
+      setBadge(supportBadge, 'Incompatible', 'err');
+      log('Ce navigateur ne supporte pas ServiceWorker + PushManager + Notification.');
+    }
     updateUI();
     return;
   }
@@ -165,6 +175,21 @@ async function unsubscribe() {
 }
 
 async function sendNotification(delayMs = 0) {
+  if (!currentSubscription && hasAndroidBridge) {
+    const title = pushTitleInput.value;
+    const body = pushBodyInput.value;
+    if (delayMs > 0) {
+      log(`Notification APK programmee dans ${delayMs / 1000}s...`);
+      setTimeout(() => {
+        window.AndroidWebPush.showNotification(title, body);
+        log(`Notification APK envoyee : "${title}"`);
+      }, delayMs);
+    } else {
+      window.AndroidWebPush.showNotification(title, body);
+      log(`Notification APK envoyee : "${title}"`);
+    }
+    return;
+  }
   if (!currentSubscription) {
     return;
   }
