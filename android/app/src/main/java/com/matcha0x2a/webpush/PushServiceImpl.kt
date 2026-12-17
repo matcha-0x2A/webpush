@@ -20,7 +20,7 @@ class PushServiceImpl : PushService() {
     }
 
     override fun onMessage(message: PushMessage, instance: String) {
-        val raw = message.content.toString(Charsets.UTF_8)
+        val raw = message.content.decodeToString()
         var title = "WebPush Test"
         var body = raw
 
@@ -46,7 +46,7 @@ class PushServiceImpl : PushService() {
         )
     }
 
-    override fun onDeleted(instance: String) {
+    override fun onUnregistered(instance: String) {
         NotificationHelper.saveSubscriptionJson(this, null)
         NotificationHelper.broadcastEvent(
             this,
