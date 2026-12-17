@@ -78,15 +78,24 @@ function readJsonBody(req) {
   });
 }
 
-function isValidSubscription(sub) {
+function hasValidKeys(keys) {
   return Boolean(
-    sub &&
-      typeof sub.endpoint === 'string' &&
-      sub.endpoint.startsWith('https://') &&
-      sub.keys &&
-      typeof sub.keys.p256dh === 'string' &&
-      typeof sub.keys.auth === 'string'
+    keys &&
+      typeof keys.p256dh === 'string' &&
+      keys.p256dh.length > 0 &&
+      typeof keys.auth === 'string' &&
+      keys.auth.length > 0
   );
+}
+
+function isValidSubscription(sub) {
+  if (!sub || typeof sub.endpoint !== 'string' || !sub.endpoint.startsWith('https://')) {
+    return false;
+  }
+  if (sub.keys !== undefined) {
+    return hasValidKeys(sub.keys);
+  }
+  return sub.unifiedPush === true;
 }
 
 function serveStatic(reqPath, res) {
@@ -123,6 +132,7 @@ function serveStatic(reqPath, res) {
 function createApp(options = {}) {
   const vapidKeys = options.vapidKeys || loadOrCreateVapidKeys(options.vapidFile);
   const pushClient = options.pushClient || webpush;
+  const fetchImpl = options.fetchImpl || fetch;
   const subscriptions = new Map();
 
   pushClient.setVapidDetails(
@@ -133,13 +143,30 @@ function createApp(options = {}) {
 
   async function dispatchNotification(targets, payload) {
     const results = [];
+    const serialized = JSON.stringify(payload);
     for (const sub of targets) {
       try {
-        const response = await pushClient.sendNotification(sub, JSON.stringify(payload));
+        let statusCode = 201;
+        if (hasValidKeys(sub.keys)) {
+          const response = await pushClient.sendNotification(sub, serialized);
+          statusCode = response && response.statusCode ? response.statusCode : 201;
+        } else {
+          const response = await fetchImpl(sub.endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: serialized,
+          });
+          statusCode = response.status;
+          if (!response.ok) {
+            const err = new Error(`UnifiedPush delivery failed (${statusCode})`);
+            err.statusCode = statusCode;
+            throw err;
+          }
+        }
         results.push({
           endpoint: sub.endpoint,
           status: 'sent',
-          statusCode: response && response.statusCode ? response.statusCode : 201,
+          statusCode,
         });
       } catch (err) {
         const statusCode = err && err.statusCode ? err.statusCode : 500;

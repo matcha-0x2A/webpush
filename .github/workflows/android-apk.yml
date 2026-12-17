@@ -40,7 +40,7 @@ jobs:
       - name: Build signed release APK
         working-directory: android
         env:
-          APP_VERSION_NAME: 1.0.${{ github.run_number }}
+          APP_VERSION_NAME: 1.1.${{ github.run_number }}
         run: gradle assembleRelease --no-daemon
 
       - name: Prepare release asset
@@ -49,7 +49,7 @@ jobs:
       - name: Publish GitHub Release for Obtainium
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: WebPush Test v1.0.${{ github.run_number }}
+          tag_name: v1.1.${{ github.run_number }}
+          name: WebPush Test v1.1.${{ github.run_number }}
           generate_release_notes: true
           files: webpush-test.apk

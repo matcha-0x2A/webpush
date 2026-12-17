@@ -6,7 +6,7 @@ Implementation de test du fonctionnement de **Web Push** decrit dans la document
 - Reception des notifications en arriere-plan via un Service Worker (`public/sw.js`), y compris lorsque l'onglet est ferme
 - Gestion du clic sur la notification (`notificationclick`) et desabonnement
 
-## Installation sur GrapheneOS avec Obtainium
+## Installation sur Android avec Obtainium
 
 1. Dans **Obtainium**, ajoutez l'URL du depot :
    `https://github.com/matcha-0x2A/webpush`

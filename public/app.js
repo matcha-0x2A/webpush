@@ -18,8 +18,13 @@ const eventLog = document.getElementById('event-log');
 let swRegistration = null;
 let currentSubscription = null;
 const hasAndroidBridge = Boolean(
-  window.AndroidWebPush && typeof window.AndroidWebPush.showNotification === 'function'
+  window.AndroidWebPush && typeof window.AndroidWebPush.subscribeUnifiedPush === 'function'
 );
+
+function getSubscriptionData(sub) {
+  if (!sub) return null;
+  return typeof sub.toJSON === 'function' ? sub.toJSON() : sub;
+}
 
 function log(message) {
   const time = new Date().toLocaleTimeString('fr-FR');
@@ -44,6 +49,24 @@ function urlBase64ToUint8Array(base64String) {
 }
 
 function updateUI() {
+  if (hasAndroidBridge) {
+    setBadge(permissionBadge, 'Geree par Android', 'ok');
+    const hasSub = Boolean(currentSubscription);
+    setBadge(subBadge, hasSub ? 'Actif (UnifiedPush)' : 'Aucun', hasSub ? 'ok' : 'warn');
+    btnSubscribe.disabled = hasSub;
+    btnUnsubscribe.disabled = !hasSub;
+    btnSendNow.disabled = !hasSub;
+    btnSendDelayed.disabled = !hasSub;
+    if (hasSub) {
+      subDetails.hidden = false;
+      subJson.textContent = JSON.stringify(getSubscriptionData(currentSubscription), null, 2);
+    } else {
+      subDetails.hidden = true;
+      subJson.textContent = '';
+    }
+    return;
+  }
+
   const permission = 'Notification' in window ? Notification.permission : 'unsupported';
   if (permission === 'granted') {
     setBadge(permissionBadge, 'Accordee (granted)', 'ok');
@@ -56,16 +79,16 @@ function updateUI() {
   }
 
   const hasSub = Boolean(currentSubscription);
-  setBadge(subBadge, hasSub ? 'Actif' : hasAndroidBridge ? 'Bridge APK' : 'Aucun', hasSub || hasAndroidBridge ? 'ok' : 'warn');
+  setBadge(subBadge, hasSub ? 'Actif' : 'Aucun', hasSub ? 'ok' : 'warn');
 
   btnSubscribe.disabled = !swRegistration || permission === 'denied' || hasSub;
   btnUnsubscribe.disabled = !hasSub;
-  btnSendNow.disabled = !hasSub && !hasAndroidBridge;
-  btnSendDelayed.disabled = !hasSub && !hasAndroidBridge;
+  btnSendNow.disabled = !hasSub;
+  btnSendDelayed.disabled = !hasSub;
 
   if (hasSub) {
     subDetails.hidden = false;
-    subJson.textContent = JSON.stringify(currentSubscription.toJSON(), null, 2);
+    subJson.textContent = JSON.stringify(getSubscriptionData(currentSubscription), null, 2);
   } else {
     subDetails.hidden = true;
     subJson.textContent = '';
@@ -76,7 +99,7 @@ async function syncSubscriptionWithServer(subscription) {
   const res = await fetch('/api/subscribe', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(subscription.toJSON()),
+    body: JSON.stringify(getSubscriptionData(subscription)),
   });
   if (!res.ok) {
     throw new Error(`Erreur serveur /api/subscribe (${res.status})`);
@@ -84,19 +107,55 @@ async function syncSubscriptionWithServer(subscription) {
 }
 
 async function init() {
+  if (hasAndroidBridge) {
+    setBadge(supportBadge, 'APK UnifiedPush', 'ok');
+    setBadge(swBadge, 'Sunup / Distributeur natif', 'ok');
+    log('Mode APK Android detecte : UnifiedPush (Sunup) actif.');
+
+    window.onUnifiedPushEvent = async (event) => {
+      if (!event || !event.type) return;
+      if (event.type === 'SUBSCRIBED' && event.subscription) {
+        try {
+          currentSubscription = event.subscription;
+          await syncSubscriptionWithServer(currentSubscription);
+          const host = new URL(currentSubscription.endpoint).host;
+          log(`Abonnement UnifiedPush cree (${host}) et enregistre sur le serveur.`);
+        } catch (err) {
+          log(`Erreur synchro serveur : ${err.message}`);
+        }
+        updateUI();
+      } else if (event.type === 'UNSUBSCRIBED') {
+        currentSubscription = null;
+        log('Desabonnement UnifiedPush effectue.');
+        updateUI();
+      } else if (event.type === 'PUSH_RECEIVED' && event.payload) {
+        log(`Push recu via UnifiedPush : "${event.payload.title}"`);
+      } else if (event.type === 'ERROR') {
+        log(`Erreur UnifiedPush : ${event.message || 'inconnue'}`);
+      }
+    };
+
+    try {
+      const existingRaw = window.AndroidWebPush.getSubscriptionJson();
+      if (existingRaw) {
+        currentSubscription = JSON.parse(existingRaw);
+        await syncSubscriptionWithServer(currentSubscription);
+        log(`Abonnement UnifiedPush existant synchronise (${new URL(currentSubscription.endpoint).host}).`);
+      }
+    } catch (err) {
+      log(`Erreur lecture abonnement UnifiedPush : ${err.message}`);
+    }
+
+    updateUI();
+    return;
+  }
+
   const supported =
     'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
   if (!supported) {
-    if (hasAndroidBridge) {
-      setBadge(supportBadge, 'APK Bridge', 'ok');
-      setBadge(swBadge, 'WebView (utiliser Browser pour Firefox)', 'warn');
-      log('Mode APK Android detecte : notifications locales via AndroidWebPush actives.');
-      log('Pour tester le vrai Service Worker + PushManager, cliquez sur "Browser" (Firefox).');
-    } else {
-      setBadge(supportBadge, 'Incompatible', 'err');
-      log('Ce navigateur ne supporte pas ServiceWorker + PushManager + Notification.');
-    }
+    setBadge(supportBadge, 'Incompatible', 'err');
+    log('Ce navigateur ne supporte pas ServiceWorker + PushManager + Notification.');
     updateUI();
     return;
   }
@@ -130,6 +189,14 @@ async function init() {
 
 async function subscribe() {
   try {
+    if (hasAndroidBridge) {
+      const keyRes = await fetch('/api/vapid-public-key');
+      const { publicKey } = await keyRes.json();
+      log('Demande d\'abonnement UnifiedPush (Sunup)...');
+      window.AndroidWebPush.subscribeUnifiedPush(publicKey);
+      return;
+    }
+
     const permission = await Notification.requestPermission();
     updateUI();
     if (permission !== 'granted') {
@@ -159,8 +226,12 @@ async function unsubscribe() {
     return;
   }
   try {
-    const endpoint = currentSubscription.endpoint;
-    await currentSubscription.unsubscribe();
+    const endpoint = getSubscriptionData(currentSubscription).endpoint;
+    if (hasAndroidBridge) {
+      window.AndroidWebPush.unsubscribeUnifiedPush();
+    } else {
+      await currentSubscription.unsubscribe();
+    }
     await fetch('/api/unsubscribe', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -175,21 +246,6 @@ async function unsubscribe() {
 }
 
 async function sendNotification(delayMs = 0) {
-  if (!currentSubscription && hasAndroidBridge) {
-    const title = pushTitleInput.value;
-    const body = pushBodyInput.value;
-    if (delayMs > 0) {
-      log(`Notification APK programmee dans ${delayMs / 1000}s...`);
-      setTimeout(() => {
-        window.AndroidWebPush.showNotification(title, body);
-        log(`Notification APK envoyee : "${title}"`);
-      }, delayMs);
-    } else {
-      window.AndroidWebPush.showNotification(title, body);
-      log(`Notification APK envoyee : "${title}"`);
-    }
-    return;
-  }
   if (!currentSubscription) {
     return;
   }
@@ -198,7 +254,7 @@ async function sendNotification(delayMs = 0) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        endpoint: currentSubscription.endpoint,
+        endpoint: getSubscriptionData(currentSubscription).endpoint,
         title: pushTitleInput.value,
         body: pushBodyInput.value,
         url: '/',

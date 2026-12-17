@@ -167,3 +167,44 @@ test('Removes expired subscriptions when Push Service responds with 410 Gone', a
     await srv.close();
   }
 });
+
+test('Subscribe and send notification to keyless UnifiedPush endpoint', async () => {
+  const posted = [];
+  const fakeFetch = async (url, init) => {
+    posted.push({ url, method: init.method, body: JSON.parse(init.body) });
+    return { ok: true, status: 202 };
+  };
+
+  const srv = await startTestServer({ fetchImpl: fakeFetch });
+
+  try {
+    const upSub = {
+      endpoint: 'https://updates.push.services.mozilla.com/wpush/v2/unified-push-raw',
+      unifiedPush: true,
+    };
+
+    const subRes = await fetch(`${srv.baseUrl}/api/subscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(upSub),
+    });
+    assert.equal(subRes.status, 201);
+
+    const sendRes = await fetch(`${srv.baseUrl}/api/send-notification`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Hello Sunup', body: 'UnifiedPush payload' }),
+    });
+    assert.equal(sendRes.status, 200);
+    const sendBody = await sendRes.json();
+    assert.equal(sendBody.sent, 1);
+    assert.equal(sendBody.failed, 0);
+
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0].url, upSub.endpoint);
+    assert.equal(posted[0].method, 'POST');
+    assert.equal(posted[0].body.title, 'Hello Sunup');
+  } finally {
+    await srv.close();
+  }
+});

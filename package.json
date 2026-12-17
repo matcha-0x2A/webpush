@@ -1,6 +1,6 @@
 {
   "name": "webpush-test",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Test implementation of Web Push notifications (Firefox / standard Push API + VAPID)",
   "main": "server.js",
   "scripts": {

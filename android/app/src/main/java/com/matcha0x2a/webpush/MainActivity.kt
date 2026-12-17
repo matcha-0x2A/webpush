@@ -2,11 +2,10 @@ package com.matcha0x2a.webpush
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -21,14 +20,23 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import org.unifiedpush.android.connector.UnifiedPush
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var urlInput: EditText
+
+    private val upEventReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val rawJson = intent?.getStringExtra(NotificationHelper.EXTRA_EVENT_JSON) ?: return
+            dispatchJsEvent(rawJson)
+        }
+    }
 
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -39,7 +47,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        createNotificationChannel()
+        NotificationHelper.ensureChannel(this)
         ensureNotificationPermission()
 
         val prefs = getSharedPreferences("webpush_prefs", Context.MODE_PRIVATE)
@@ -128,41 +136,86 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Web Push Test",
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "Notifications de test Web Push"
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(
+            this,
+            upEventReceiver,
+            IntentFilter(NotificationHelper.ACTION_UP_EVENT),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
+
+    override fun onStop() {
+        super.onStop()
+        unregisterReceiver(upEventReceiver)
+    }
+
+    private fun dispatchJsEvent(jsonPayload: String) {
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "window.onUnifiedPushEvent && window.onUnifiedPushEvent($jsonPayload);",
+                    null
+                )
+            }
         }
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(channel)
     }
 
     inner class AndroidPushBridge {
         @JavascriptInterface
-        fun showNotification(title: String, body: String) {
-            val intent = Intent(this@MainActivity, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val pendingIntent = PendingIntent.getActivity(
-                this@MainActivity,
-                0,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val notification = NotificationCompat.Builder(this@MainActivity, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle(title.ifBlank { "WebPush Test" })
-                .setContentText(body.ifBlank { "Notification recue" })
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .setContentIntent(pendingIntent)
-                .build()
+        fun getSubscriptionJson(): String {
+            return NotificationHelper.getSubscriptionJson(this@MainActivity)
+        }
 
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+        @JavascriptInterface
+        fun subscribeUnifiedPush(vapidPublicKey: String) {
+            runOnUiThread {
+                val distributors = UnifiedPush.getDistributors(this@MainActivity)
+                if (distributors.isEmpty()) {
+                    val err = JSONObject()
+                        .put("type", "ERROR")
+                        .put("message", "Aucun distributeur UnifiedPush installe (ex: Sunup).")
+                    dispatchJsEvent(err.toString())
+                    return@runOnUiThread
+                }
+
+                val vapid = vapidPublicKey.trim().ifEmpty { null }
+                val saved = UnifiedPush.getSavedDistributor(this@MainActivity)
+                if (saved != null && distributors.contains(saved)) {
+                    UnifiedPush.register(this@MainActivity, vapid = vapid)
+                } else if (distributors.size == 1) {
+                    UnifiedPush.saveDistributor(this@MainActivity, distributors[0])
+                    UnifiedPush.register(this@MainActivity, vapid = vapid)
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Choisir un distributeur UnifiedPush")
+                        .setItems(distributors.toTypedArray()) { _, which ->
+                            UnifiedPush.saveDistributor(this@MainActivity, distributors[which])
+                            UnifiedPush.register(this@MainActivity, vapid = vapid)
+                        }
+                        .setOnCancelListener {
+                            val err = JSONObject()
+                                .put("type", "ERROR")
+                                .put("message", "Selection du distributeur annulee.")
+                            dispatchJsEvent(err.toString())
+                        }
+                        .show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun unsubscribeUnifiedPush() {
+            runOnUiThread {
+                UnifiedPush.unregister(this@MainActivity)
+                NotificationHelper.saveSubscriptionJson(this@MainActivity, null)
+            }
+        }
+
+        @JavascriptInterface
+        fun showNotification(title: String, body: String) {
+            NotificationHelper.showNotification(this@MainActivity, title, body)
         }
 
         @JavascriptInterface
@@ -170,7 +223,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "webpush_test_channel"
         private const val DEFAULT_URL = "http://127.0.0.1:3000"
     }
 }

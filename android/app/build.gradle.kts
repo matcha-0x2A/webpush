@@ -4,7 +4,7 @@ plugins {
 }
 
 val buildVersionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
-val buildVersionName = System.getenv("APP_VERSION_NAME") ?: "1.0.$buildVersionCode"
+val buildVersionName = System.getenv("APP_VERSION_NAME") ?: "1.1.$buildVersionCode"
 
 android {
     namespace = "com.matcha0x2a.webpush"
@@ -47,4 +47,5 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("org.unifiedpush.android:connector:3.3.6")
 }
