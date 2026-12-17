@@ -11,7 +11,7 @@ Implementation de test du fonctionnement de **Web Push** decrit dans la document
 1. Dans **Obtainium**, ajoutez l'URL du depot :
    `https://github.com/matcha-0x2A/webpush`
 2. Obtainium recupere automatiquement l'APK `webpush-test.apk` depuis **GitHub Releases** (compile par GitHub Actions).
-3. Dans l'application, entrez l'URL de votre serveur Web Push (ex: `https://push.offtheframe.art` ou `http://192.168.x.x:3000`).
+3. Dans l'application, entrez l'URL de votre serveur Web Push (ex: `https://push.example.com` ou `http://192.168.x.x:3000`).
    - **Mode APK (UnifiedPush / Sunup)** : si un distributeur UnifiedPush (ex: **Sunup** sur GrapheneOS) est installe, l'APK s'y enregistre sans Google Play Services et recoit les push meme ferme.
    - **Mode Navigateur** : le bouton **Browser** ouvre l'URL dans le navigateur pour tester le `PushManager` + Service Worker standard.
 
@@ -23,7 +23,7 @@ L'image multi-arch (`linux/amd64`, `linux/arm64`) est compilee par GitHub Action
 ### Variables d'environnement
 
 - `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` : cles VAPID (recommandees en secret d'environnement ; generables avec `npx web-push generate-vapid-keys`).
-- `VAPID_SUBJECT` : identifiant contact VAPID (ex: `mailto:admin@offtheframe.art`).
+- `VAPID_SUBJECT` : identifiant contact VAPID (ex: `mailto:admin@example.com`).
 - `VAPID_FILE` : chemin de fallback JSON si les variables `VAPID_*` ne sont pas definies (defaut `/data/vapid.json` dans le conteneur).
 - `HOST` (defaut `0.0.0.0` dans le conteneur) et `PORT` (defaut `3000`).
 - Healthcheck HTTP : `GET /healthz`.
@@ -38,10 +38,10 @@ services:
     environment:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
-      VAPID_SUBJECT: mailto:admin@offtheframe.art
+      VAPID_SUBJECT: mailto:admin@example.com
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.webpush.rule=Host(`push.offtheframe.art`)"
+      - "traefik.http.routers.webpush.rule=Host(`push.example.com`)"
       - "traefik.http.routers.webpush.entrypoints=websecure"
       - "traefik.http.routers.webpush.tls=true"
       - "traefik.http.routers.webpush.tls.certresolver=letsencrypt"
