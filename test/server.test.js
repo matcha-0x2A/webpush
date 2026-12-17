@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const webpush = require('web-push');
-const { createApp } = require('../server');
+const { createApp, loadOrCreateVapidKeys } = require('../server');
 
 function createFakeSubscription() {
   const ecdh = crypto.createECDH('prime256v1');
@@ -206,5 +206,33 @@ test('Subscribe and send notification to keyless UnifiedPush endpoint', async ()
     assert.equal(posted[0].body.title, 'Hello Sunup');
   } finally {
     await srv.close();
+  }
+});
+
+test('GET /healthz returns ok and loadOrCreateVapidKeys honors env vars', async () => {
+  const srv = await startTestServer();
+  try {
+    const res = await fetch(`${srv.baseUrl}/healthz`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true });
+  } finally {
+    await srv.close();
+  }
+
+  const prevPub = process.env.VAPID_PUBLIC_KEY;
+  const prevPriv = process.env.VAPID_PRIVATE_KEY;
+  try {
+    process.env.VAPID_PUBLIC_KEY = 'env-pub-key';
+    process.env.VAPID_PRIVATE_KEY = 'env-priv-key';
+    const keys = loadOrCreateVapidKeys('/tmp/should-not-be-created-vapid.json');
+    assert.deepEqual(keys, {
+      publicKey: 'env-pub-key',
+      privateKey: 'env-priv-key',
+    });
+  } finally {
+    if (prevPub === undefined) delete process.env.VAPID_PUBLIC_KEY;
+    else process.env.VAPID_PUBLIC_KEY = prevPub;
+    if (prevPriv === undefined) delete process.env.VAPID_PRIVATE_KEY;
+    else process.env.VAPID_PRIVATE_KEY = prevPriv;
   }
 });

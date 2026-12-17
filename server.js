@@ -8,7 +8,7 @@ const webpush = require('web-push');
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || 'localhost';
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const VAPID_FILE = path.join(__dirname, 'vapid.json');
+const VAPID_FILE = process.env.VAPID_FILE || path.join(__dirname, 'vapid.json');
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_DELAY_MS = 30_000;
 
@@ -26,6 +26,12 @@ const MIME_TYPES = {
  * Persisting ensures browser subscriptions stay valid across server restarts.
  */
 function loadOrCreateVapidKeys(filePath = VAPID_FILE) {
+  if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+    return {
+      publicKey: process.env.VAPID_PUBLIC_KEY,
+      privateKey: process.env.VAPID_PRIVATE_KEY,
+    };
+  }
   if (fs.existsSync(filePath)) {
     const raw = fs.readFileSync(filePath, 'utf8');
     const parsed = JSON.parse(raw);
@@ -34,6 +40,7 @@ function loadOrCreateVapidKeys(filePath = VAPID_FILE) {
     }
   }
   const keys = webpush.generateVAPIDKeys();
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, JSON.stringify(keys, null, 2) + '\n', 'utf8');
   return keys;
 }
@@ -136,7 +143,7 @@ function createApp(options = {}) {
   const subscriptions = new Map();
 
   pushClient.setVapidDetails(
-    options.subject || 'mailto:webpush-test@localhost',
+    options.subject || process.env.VAPID_SUBJECT || 'mailto:webpush-test@localhost',
     vapidKeys.publicKey,
     vapidKeys.privateKey
   );
@@ -188,6 +195,11 @@ function createApp(options = {}) {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
     try {
+      if (req.method === 'GET' && url.pathname === '/healthz') {
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/vapid-public-key') {
         sendJson(res, 200, { publicKey: vapidKeys.publicKey });
         return;

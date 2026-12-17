@@ -1,0 +1,8 @@
+.git
+.github
+android
+node_modules
+test
+vapid.json
+*.apk
+README.md

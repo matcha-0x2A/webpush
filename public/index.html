@@ -58,16 +58,23 @@
       <h2>3. Envoyer une notification Push</h2>
       <form id="push-form" class="form">
         <label>
+          Cible
+          <select id="push-target">
+            <option value="all">Tous les appareils enregistres (All)</option>
+            <option value="local">Cet appareil uniquement (Local)</option>
+          </select>
+        </label>
+        <label>
           Titre
-          <input id="push-title" type="text" value="Test Web Push Firefox" required>
+          <input id="push-title" type="text" placeholder="Titre de la notification" required>
         </label>
         <label>
           Message
-          <input id="push-body" type="text" value="Notification recue meme si l'onglet est ferme !" required>
+          <input id="push-body" type="text" placeholder="Message de la notification" required>
         </label>
         <div class="actions">
-          <button id="btn-send-now" type="submit" disabled>Envoyer maintenant</button>
-          <button id="btn-send-delayed" type="button" class="secondary" disabled>
+          <button id="btn-send-now" type="submit">Envoyer maintenant</button>
+          <button id="btn-send-delayed" type="button" class="secondary">
             Envoyer dans 5s (test onglet ferme)
           </button>
         </div>

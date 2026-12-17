@@ -9,6 +9,7 @@ const btnUnsubscribe = document.getElementById('btn-unsubscribe');
 const btnSendNow = document.getElementById('btn-send-now');
 const btnSendDelayed = document.getElementById('btn-send-delayed');
 const pushForm = document.getElementById('push-form');
+const pushTargetSelect = document.getElementById('push-target');
 const pushTitleInput = document.getElementById('push-title');
 const pushBodyInput = document.getElementById('push-body');
 const subDetails = document.getElementById('subscription-details');
@@ -48,6 +49,12 @@ function urlBase64ToUint8Array(base64String) {
   return outputArray;
 }
 
+function updateSendButtons(hasSub) {
+  const canSend = pushTargetSelect.value === 'all' || hasSub;
+  btnSendNow.disabled = !canSend;
+  btnSendDelayed.disabled = !canSend;
+}
+
 function updateUI() {
   if (hasAndroidBridge) {
     setBadge(permissionBadge, 'Geree par Android', 'ok');
@@ -55,8 +62,7 @@ function updateUI() {
     setBadge(subBadge, hasSub ? 'Actif (UnifiedPush)' : 'Aucun', hasSub ? 'ok' : 'warn');
     btnSubscribe.disabled = hasSub;
     btnUnsubscribe.disabled = !hasSub;
-    btnSendNow.disabled = !hasSub;
-    btnSendDelayed.disabled = !hasSub;
+    updateSendButtons(hasSub);
     if (hasSub) {
       subDetails.hidden = false;
       subJson.textContent = JSON.stringify(getSubscriptionData(currentSubscription), null, 2);
@@ -83,8 +89,7 @@ function updateUI() {
 
   btnSubscribe.disabled = !swRegistration || permission === 'denied' || hasSub;
   btnUnsubscribe.disabled = !hasSub;
-  btnSendNow.disabled = !hasSub;
-  btnSendDelayed.disabled = !hasSub;
+  updateSendButtons(hasSub);
 
   if (hasSub) {
     subDetails.hidden = false;
@@ -246,20 +251,24 @@ async function unsubscribe() {
 }
 
 async function sendNotification(delayMs = 0) {
-  if (!currentSubscription) {
+  const targetMode = pushTargetSelect.value;
+  if (targetMode === 'local' && !currentSubscription) {
     return;
+  }
+  const body = {
+    title: pushTitleInput.value,
+    body: pushBodyInput.value,
+    url: '/',
+    delayMs,
+  };
+  if (targetMode === 'local') {
+    body.endpoint = getSubscriptionData(currentSubscription).endpoint;
   }
   try {
     const res = await fetch('/api/send-notification', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        endpoint: getSubscriptionData(currentSubscription).endpoint,
-        title: pushTitleInput.value,
-        body: pushBodyInput.value,
-        url: '/',
-        delayMs,
-      }),
+      body: JSON.stringify(body),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -275,6 +284,7 @@ async function sendNotification(delayMs = 0) {
   }
 }
 
+pushTargetSelect.addEventListener('change', updateUI);
 btnSubscribe.addEventListener('click', subscribe);
 btnUnsubscribe.addEventListener('click', unsubscribe);
 pushForm.addEventListener('submit', (event) => {
